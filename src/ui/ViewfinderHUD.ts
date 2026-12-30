@@ -35,6 +35,8 @@ export class ViewfinderHUD {
   private dialZoomEl: HTMLDivElement;
   private waveBtnEl: HTMLButtonElement;
   private vfBtnEl: HTMLButtonElement;
+  private rightDockEl: HTMLDivElement;
+  private dockToggleBtnEl: HTMLButtonElement;
   private toastEl: HTMLDivElement;
   private waveBannerEl: HTMLDivElement;
 
@@ -90,6 +92,71 @@ export class ViewfinderHUD {
           </div>
         </div>
 
+        <aside class="right-dock" id="right-dock">
+          <div class="dock-header">
+            <span class="dock-title">🎛️ 相機快捷控制</span>
+            <button class="dock-collapse-btn" id="dock-collapse-btn" title="收合/展開側邊選單">收合 ▶</button>
+          </div>
+          <div class="camera-deck" id="camera-deck">
+            <div class="dial-pill" id="dial-shutter">
+              <div class="dial-row-top">
+                <span class="dial-label">快門</span>
+                <span class="dial-key">Q / E</span>
+              </div>
+              <div class="dial-row-ctrl">
+                <button class="dial-step" data-act="shutter-">-</button>
+                <span class="dial-val" id="val-shutter">1/250</span>
+                <button class="dial-step" data-act="shutter+">+</button>
+              </div>
+            </div>
+
+            <div class="dial-pill" id="dial-aperture">
+              <div class="dial-row-top">
+                <span class="dial-label">光圈</span>
+                <span class="dial-key">Z / X</span>
+              </div>
+              <div class="dial-row-ctrl">
+                <button class="dial-step" data-act="ap-">-</button>
+                <span class="dial-val" id="val-aperture">f/4.0</span>
+                <button class="dial-step" data-act="ap+">+</button>
+              </div>
+            </div>
+
+            <div class="dial-pill" id="dial-iso">
+              <div class="dial-row-top">
+                <span class="dial-label">ISO</span>
+                <span class="dial-key">F / R</span>
+              </div>
+              <div class="dial-row-ctrl">
+                <button class="dial-step" data-act="iso-">-</button>
+                <span class="dial-val" id="val-iso">100</span>
+                <button class="dial-step" data-act="iso+">+</button>
+              </div>
+            </div>
+
+            <div class="dial-pill selected" id="dial-zoom">
+              <div class="dial-row-top">
+                <span class="dial-label">焦段</span>
+                <span class="dial-key">滾輪</span>
+              </div>
+              <div class="dial-row-ctrl">
+                <button class="dial-step" data-act="zoom-">-</button>
+                <span class="dial-val" id="val-zoom">105mm</span>
+                <button class="dial-step" data-act="zoom+">+</button>
+              </div>
+            </div>
+
+            <button class="action-btn btn-vf" id="btn-vf">🔭 觀景窗 (右鍵/V)</button>
+            <button class="action-btn btn-wave" id="btn-wave">👋 招手 (Space)</button>
+
+            <div class="stance-hint">
+              <div><span class="kbd">A/D</span> 左右閃人頭</div>
+              <div><span class="kbd">W/S</span> 踮腳 / 蹲低</div>
+              <div><span class="kbd">左鍵</span> 拍照 / 長按連拍</div>
+            </div>
+          </div>
+        </aside>
+
         <div class="hud-bottom">
           <div class="ev-bar-wrap">
             <span>EV -2</span>
@@ -98,43 +165,6 @@ export class ViewfinderHUD {
             </div>
             <span>+2</span>
             <span class="ev-readout good" id="hud-ev-readout">0.0 EV</span>
-          </div>
-
-          <div class="camera-deck" id="camera-deck">
-            <div class="dial-pill" id="dial-shutter">
-              <div class="dial-label">快門<br/>Q / E</div>
-              <button class="dial-step" data-act="shutter-">-</button>
-              <span class="dial-val" id="val-shutter">1/250</span>
-              <button class="dial-step" data-act="shutter+">+</button>
-            </div>
-
-            <div class="dial-pill" id="dial-aperture">
-              <div class="dial-label">光圈<br/>Z / X</div>
-              <button class="dial-step" data-act="ap-">-</button>
-              <span class="dial-val" id="val-aperture">f/4.0</span>
-              <button class="dial-step" data-act="ap+">+</button>
-            </div>
-
-            <div class="dial-pill" id="dial-iso">
-              <div class="dial-label">ISO<br/>F / R</div>
-              <button class="dial-step" data-act="iso-">-</button>
-              <span class="dial-val" id="val-iso">100</span>
-              <button class="dial-step" data-act="iso+">+</button>
-            </div>
-
-            <div class="dial-pill selected" id="dial-zoom">
-              <div class="dial-label">焦段<br/>滾輪</div>
-              <button class="dial-step" data-act="zoom-">-</button>
-              <span class="dial-val" id="val-zoom">105mm</span>
-              <button class="dial-step" data-act="zoom+">+</button>
-            </div>
-
-            <button class="action-btn btn-vf" id="btn-vf">🔭 觀景窗 (右鍵/V)</button>
-            <button class="action-btn btn-wave" id="btn-wave">👋 招手 (Space)</button>
-          </div>
-
-          <div class="stance-hint">
-            A/D 左右閃人頭・W 踮腳・S 蹲低・左鍵拍照（升級連拍可長按）
           </div>
         </div>
       </div>
@@ -166,6 +196,8 @@ export class ViewfinderHUD {
     this.dialZoomEl = this.root.querySelector('#dial-zoom')!;
     this.waveBtnEl = this.root.querySelector('#btn-wave')!;
     this.vfBtnEl = this.root.querySelector('#btn-vf')!;
+    this.rightDockEl = this.root.querySelector('#right-dock')!;
+    this.dockToggleBtnEl = this.root.querySelector('#dock-collapse-btn')!;
     this.toastEl = this.root.querySelector('#photo-toast')!;
     this.waveBannerEl = this.root.querySelector('#wave-banner')!;
 
@@ -191,6 +223,11 @@ export class ViewfinderHUD {
 
     this.vfBtnEl.addEventListener('click', () => this.cam.toggleViewfinder());
     this.waveBtnEl.addEventListener('click', () => this.cam.tryWave());
+    this.dockToggleBtnEl.addEventListener('click', () => {
+      const collapsed = this.rightDockEl.classList.toggle('collapsed');
+      this.vfFrameEl.classList.toggle('dock-collapsed', collapsed);
+      this.dockToggleBtnEl.textContent = collapsed ? '◀ 快捷選單' : '收合 ▶';
+    });
 
     this.root.querySelectorAll<HTMLButtonElement>('.dial-step').forEach((btn) => {
       btn.addEventListener('click', () => {

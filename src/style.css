@@ -60,9 +60,14 @@ body,
 
 .vf-border {
   position: absolute;
-  inset: 24px 36px 96px 36px;
+  inset: 22px 228px 54px 28px;
   border: 1.5px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 0 0 9999px rgba(4, 7, 15, 0.42);
+  transition: right 0.2s ease;
+}
+
+.vf-frame.dock-collapsed .vf-border {
+  right: 28px;
 }
 
 .vf-grid {
@@ -366,28 +371,82 @@ body,
 .ev-readout.warn { color: #fbbf24; }
 .ev-readout.bad { color: #fb7185; }
 
-.camera-deck {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
+/* Right-Side Vertical Camera Control & Shortcut Dock */
+.right-dock {
+  position: fixed;
+  right: 16px;
+  top: 66px;
+  width: 196px;
   background: rgba(8, 13, 26, 0.88);
   border: 1px solid rgba(148, 163, 184, 0.32);
   backdrop-filter: blur(10px);
   border-radius: 16px;
-  padding: 8px 12px;
+  padding: 10px;
+  pointer-events: auto;
+  z-index: 5;
+  transition: width 0.2s ease, padding 0.2s ease;
+}
+
+.right-dock.collapsed {
+  width: auto;
+  padding: 6px 8px;
+}
+
+.right-dock.collapsed .camera-deck,
+.right-dock.collapsed .dock-title {
+  display: none;
+}
+
+.dock-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.right-dock.collapsed .dock-header {
+  margin-bottom: 0;
+}
+
+.dock-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #7dd3fc;
+  letter-spacing: 0.4px;
+}
+
+.dock-collapse-btn {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  color: #cbd5e1;
+  border-radius: 7px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dock-collapse-btn:hover {
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.camera-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
   pointer-events: auto;
 }
 
 .dial-pill {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
   background: rgba(30, 41, 59, 0.72);
   border: 1px solid rgba(148, 163, 184, 0.25);
   border-radius: 10px;
-  padding: 4px 8px;
+  padding: 6px 8px;
+  cursor: pointer;
 }
 
 .dial-pill.selected {
@@ -395,11 +454,33 @@ body,
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
 }
 
+.dial-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
 .dial-label {
+  font-size: 11px;
+  color: #cbd5e1;
+  font-weight: 800;
+}
+
+.dial-key {
+  font-family: ui-monospace, monospace;
   font-size: 10px;
-  color: #94a3b8;
+  color: #7dd3fc;
+  background: rgba(15, 23, 42, 0.7);
+  padding: 1px 5px;
+  border-radius: 4px;
   font-weight: 700;
-  line-height: 1.1;
+}
+
+.dial-row-ctrl {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
 }
 
 .dial-val {
@@ -407,13 +488,13 @@ body,
   font-size: 14px;
   font-weight: 900;
   color: #f8fafc;
-  min-width: 54px;
+  flex: 1;
   text-align: center;
 }
 
 .dial-step {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.35);
   background: rgba(15, 23, 42, 0.9);
@@ -428,17 +509,18 @@ body,
 }
 
 .action-btn {
+  width: 100%;
   border: none;
   border-radius: 10px;
-  padding: 8px 13px;
-  font-size: 13px;
+  padding: 8px 10px;
+  font-size: 12px;
   font-weight: 800;
   cursor: pointer;
   color: #fff;
   transition: transform 0.1s, opacity 0.15s;
 }
 .action-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 
 .btn-wave {
@@ -458,25 +540,30 @@ body,
 }
 
 .stance-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   font-size: 11px;
   color: #94a3b8;
   background: rgba(15, 23, 42, 0.72);
-  padding: 3px 10px;
-  border-radius: 99px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  padding: 7px 8px;
+  border-radius: 10px;
+  margin-top: 2px;
 }
 
-/* Instant Photo Review Toast */
+/* Instant Photo Review Toast (bottom-left so it never overlaps right dock!) */
 .photo-toast {
   position: fixed;
-  right: 18px;
-  bottom: 108px;
-  width: 280px;
+  left: 18px;
+  bottom: 18px;
+  width: 272px;
   background: rgba(10, 16, 32, 0.94);
   border: 1px solid rgba(148, 163, 184, 0.38);
   border-radius: 14px;
   padding: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-  transform: translateX(340px);
+  transform: translateX(-330px);
   opacity: 0;
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s;
   z-index: 6;
