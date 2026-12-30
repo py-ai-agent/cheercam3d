@@ -60,6 +60,7 @@ function createDefaultProgress(): PlayerProgress {
     coins: 100, // starter pocket money so players feel close to first upgrade
     unlockedStage: 1,
     clearedStages: [],
+    tutorialCompleted: false,
     upgrades: {
       burst: 1,
       lens: 1,
@@ -87,6 +88,7 @@ export class UpgradeStore {
         coins: typeof parsed.coins === 'number' ? parsed.coins : def.coins,
         unlockedStage: typeof parsed.unlockedStage === 'number' ? parsed.unlockedStage : 1,
         clearedStages: Array.isArray(parsed.clearedStages) ? parsed.clearedStages : [],
+        tutorialCompleted: Boolean(parsed.tutorialCompleted),
         upgrades: {
           burst: parsed.upgrades?.burst ?? 1,
           lens: parsed.upgrades?.lens ?? 1,
@@ -135,6 +137,16 @@ export class UpgradeStore {
     if (cost === null || this.progress.coins < cost) return false;
     this.progress.coins -= cost;
     this.progress.upgrades[key] += 1;
+    this.save();
+    return true;
+  }
+
+  public markTutorialCompleted(bonusCoins: number): boolean {
+    if (this.progress.tutorialCompleted) return false;
+    this.progress.tutorialCompleted = true;
+    if (bonusCoins > 0) {
+      this.progress.coins += Math.round(bonusCoins);
+    }
     this.save();
     return true;
   }

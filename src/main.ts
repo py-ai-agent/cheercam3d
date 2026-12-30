@@ -12,6 +12,7 @@ import { PhotoScorer } from './camera/PhotoScorer';
 import { getStageById } from './stages/StageConfigs';
 import { ViewfinderHUD } from './ui/ViewfinderHUD';
 import { AlbumOverlay } from './ui/AlbumOverlay';
+import { TutorialController } from './tutorial/TutorialController';
 
 class CheerCamGame {
   private canvas: HTMLCanvasElement;
@@ -25,10 +26,12 @@ class CheerCamGame {
   private scorer: PhotoScorer;
   private hud: ViewfinderHUD;
   private overlay: AlbumOverlay;
+  private tutorial: TutorialController;
 
   private cheerleaders: Cheerleader[] = [];
   private screen: GameScreen = 'menu';
   private activeStage: StageConfig = getStageById(1);
+  private isPrepPhase = false;
   private stageElapsed = 0;
   private stagePhotos: PhotoResult[] = [];
   private lastTime = performance.now();
@@ -64,10 +67,16 @@ class CheerCamGame {
     this.camCtrl.bindEvents(this.canvas);
     this.camCtrl.setCallbacks(
       (isBurst) => this.handleShoot(isBurst),
-      () => this.handleWave()
+      () => this.handleWave(),
+      (_dial, label) => {
+        if (this.screen === 'playing') {
+          this.hud.showWheelToast(label);
+        }
+      }
     );
 
     this.scorer = new PhotoScorer();
+    this.tutorial = new TutorialController();
 
     const hudRoot = document.getElementById('hud-root')!;
     const overlayRoot = document.getElementById('overlay-root')!;
@@ -80,6 +89,21 @@ class CheerCamGame {
         this.sfx.setMuted(next);
         return next;
       },
+      onStartShooting: () => this.beginShooting(),
+      onSkipTutorialStep: () => {
+        const res = this.tutorial.skipCurrentStep(() => this.store.markTutorialCompleted(100));
+        if (res.finished) {
+          this.sfx.playStageClear();
+        } else if (res.advanced) {
+          this.sfx.playDialTick();
+        }
+        this.hud.updateTutorial(this.tutorial.getSnapshot());
+      },
+      onTutorialStartStage1: () => this.startStage(1),
+      onDismissTutorialBanner: () => {
+        this.tutorial.dismissBanner();
+        this.hud.updateTutorial(this.tutorial.getSnapshot());
+      },
     });
 
     this.overlay = new AlbumOverlay(overlayRoot, this.store, this.sfx, {
@@ -88,6 +112,7 @@ class CheerCamGame {
     });
 
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('keydown', this.handleGlobalKeyDown);
 
     // Populate lively background stadium for menu screen
     this.setupStageEntities(getStageById(1));
@@ -122,8 +147,18 @@ class CheerCamGame {
     this.stadium.setStageLighting(stage.lighting, stage.id);
   }
 
+  private handleGlobalKeyDown = (e: KeyboardEvent): void => {
+    if (this.screen === 'playing' && this.isPrepPhase && e.code === 'Enter') {
+      e.preventDefault();
+      this.beginShooting();
+    }
+  };
+
   private openMenu(tab: 'stages' | 'roster' | 'shop'): void {
     this.screen = 'menu';
+    this.isPrepPhase = false;
+    this.camCtrl.setPrepMode(false);
+    this.tutorial.stop();
     this.hud.setVisible(false);
     this.overlay.showMenu(tab);
   }
@@ -133,12 +168,33 @@ class CheerCamGame {
     this.stageElapsed = 0;
     this.stagePhotos = [];
     this.screen = 'playing';
+    this.isPrepPhase = !this.activeStage.isTutorial;
+
+    if (this.activeStage.isTutorial) {
+      this.tutorial.start();
+    } else {
+      this.tutorial.stop();
+    }
 
     this.setupStageEntities(this.activeStage);
     this.camCtrl.resetForStage(this.activeStage.baseSceneEV);
+    this.camCtrl.setPrepMode(this.isPrepPhase);
     this.overlay.hide();
     this.hud.setVisible(true);
     this.hud.configureStage(this.activeStage);
+    this.hud.setPrepPhase(this.isPrepPhase);
+    this.hud.updateTutorial(this.tutorial.getSnapshot());
+  }
+
+  private beginShooting(): void {
+    if (this.screen !== 'playing' || !this.isPrepPhase) return;
+    this.sfx.unlock();
+    this.isPrepPhase = false;
+    this.stageElapsed = 0;
+    this.camCtrl.setPrepMode(false);
+    this.hud.setPrepPhase(false);
+    this.sfx.playEyeContactChime();
+    this.hud.showWaveBanner('🎬 Action！正式開拍，計時開始！');
   }
 
   private getCurrentSceneEV(): { sceneEV: number; progress: number; pulseFactor: number } {
@@ -153,29 +209,32 @@ class CheerCamGame {
   }
 
   private handleWave(): void {
-    if (this.screen !== 'playing') return;
+    if (this.screen !== 'playing' || this.isPrepPhase) return;
     const { target } = this.scorer.findPrimarySubject(this.camCtrl.camera, this.cheerleaders);
     if (!target) {
       this.hud.showWaveBanner('👋 往舞台上的啦啦隊方向招手試試！');
       return;
     }
 
-    // Check if front-row crowd completely blocks player's wave
-    const ray = new THREE.Raycaster();
-    const facePos = target.getFaceWorldPosition();
-    const dir = facePos.clone().sub(this.camCtrl.camera.position);
-    const dist = dir.length();
-    ray.set(this.camCtrl.camera.position, dir.normalize());
-    ray.near = 0.2;
-    ray.far = dist - 0.2;
-    const hits = ray.intersectObject(this.crowd.occluderGroup, true);
-    if (hits.length > 0 && Math.random() < 0.65) {
-      this.hud.showWaveBanner('🚧 被前排觀眾擋住了！側身再招手看看！');
-      return;
+    // Check if front-row crowd completely blocks player's wave (relaxed in tutorial mode)
+    if (!this.activeStage.isTutorial) {
+      const ray = new THREE.Raycaster();
+      const facePos = target.getFaceWorldPosition();
+      const dir = facePos.clone().sub(this.camCtrl.camera.position);
+      const dist = dir.length();
+      ray.set(this.camCtrl.camera.position, dir.normalize());
+      ray.near = 0.2;
+      ray.far = dist - 0.2;
+      const hits = ray.intersectObject(this.crowd.occluderGroup, true);
+      if (hits.length > 0 && Math.random() < 0.65) {
+        this.hud.showWaveBanner('🚧 被前排觀眾擋住了！側身再招手看看！');
+        return;
+      }
     }
 
-    const ok = target.tryAttractAttention();
+    const ok = target.tryAttractAttention(Boolean(this.activeStage.isTutorial));
     if (ok) {
+      this.tutorial.markWaveSuccess();
       this.sfx.playEyeContactChime();
       this.hud.showWaveBanner(
         target.isHeartPose
@@ -188,7 +247,7 @@ class CheerCamGame {
   }
 
   private handleShoot(isBurst: boolean): void {
-    if (this.screen !== 'playing') return;
+    if (this.screen !== 'playing' || this.isPrepPhase) return;
     this.sfx.playShutter(isBurst);
 
     const { sceneEV } = this.getCurrentSceneEV();
@@ -236,6 +295,7 @@ class CheerCamGame {
     });
 
     this.stagePhotos.push(result);
+    this.tutorial.markPhotoTaken();
     this.store.addCoins(result.coinsEarned);
     this.hud.updateGoals(this.activeStage, this.stagePhotos);
     this.hud.showPhotoToast(result);
@@ -246,9 +306,17 @@ class CheerCamGame {
   }
 
   private finishStage(): void {
-    if (this.screen !== 'playing') return;
+    if (this.screen !== 'playing' || this.isPrepPhase) return;
     this.screen = 'results';
+    this.isPrepPhase = false;
+    this.camCtrl.setPrepMode(false);
+    this.tutorial.stop();
     this.hud.setVisible(false);
+
+    if (this.activeStage.isTutorial) {
+      this.overlay.showResults(this.activeStage, this.stagePhotos, true, false, 0);
+      return;
+    }
 
     const cleared = this.activeStage.goals.every(
       (g) => this.stagePhotos.filter((p) => g.check(p)).length >= g.target
@@ -290,22 +358,53 @@ class CheerCamGame {
     this.totalTime += dt;
 
     if (this.screen === 'playing') {
-      this.stageElapsed += dt;
-      if (this.stageElapsed >= this.activeStage.durationSec) {
-        this.finishStage();
-        return;
+      if (!this.activeStage.isTutorial && !this.isPrepPhase) {
+        this.stageElapsed += dt;
+        if (this.stageElapsed >= this.activeStage.durationSec) {
+          this.finishStage();
+          return;
+        }
       }
 
       const { sceneEV, progress, pulseFactor } = this.getCurrentSceneEV();
       this.stadium.updateLighting(progress, this.totalTime, pulseFactor);
       this.camCtrl.update(dt, true);
-      this.crowd.update(dt, this.activeStage.crowdIntensity, this.activeStage.danceSpeed);
+      this.crowd.update(
+        dt,
+        this.isPrepPhase ? this.activeStage.crowdIntensity * 0.65 : this.activeStage.crowdIntensity,
+        this.isPrepPhase ? 0.75 : this.activeStage.danceSpeed
+      );
       for (const c of this.cheerleaders) {
-        c.update(dt, this.activeStage.danceSpeed, this.camCtrl.camera.position);
+        c.update(dt, this.isPrepPhase ? 0.65 : this.activeStage.danceSpeed, this.camCtrl.camera.position);
       }
-      this.sfx.updateStadiumBeat(dt, this.activeStage.bpm, true);
+      this.sfx.updateStadiumBeat(dt, this.activeStage.bpm, !this.isPrepPhase);
+
+      if (this.tutorial.consumeExposureChallengeTrigger()) {
+        this.camCtrl.setShutterDenom(2000);
+        this.hud.showWaveBanner('🌑 畫面故意調暗了！用 Shift+滾輪 或 Q 調回綠區！');
+      }
 
       const evDelta = this.camCtrl.computeEvDelta(sceneEV);
+      if (this.tutorial.isActive() && !this.tutorial.isCompleted()) {
+        const tutRes = this.tutorial.evaluate(
+          {
+            isViewfinder: this.camCtrl.params.isViewfinder,
+            focalLength: this.camCtrl.params.focalLength,
+            baseX: this.camCtrl.baseX,
+            isTiptoe: this.camCtrl.isTiptoe,
+            isCrouch: this.camCtrl.isCrouch,
+            evDelta,
+          },
+          () => this.store.markTutorialCompleted(100)
+        );
+        if (tutRes.finished) {
+          this.sfx.playStageClear();
+          this.hud.showWaveBanner('🎉 教學畢業！快去挑戰正式關卡吧！');
+        } else if (tutRes.advanced) {
+          this.sfx.playCoinDing(false);
+        }
+        this.hud.updateTutorial(this.tutorial.getSnapshot());
+      }
       const noiseAmount = this.camCtrl.computeNoiseAmount();
       const { target, distFromCenter } = this.scorer.findPrimarySubject(
         this.camCtrl.camera,

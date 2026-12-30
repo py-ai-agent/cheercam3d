@@ -31,16 +31,23 @@ export class CameraController {
 
   // Input states
   private keys = new Set<string>();
+  private aimPaused = false;
+  private prepMode = false;
   private isRightMouseHeld = false;
   private viewfinderToggled = false;
   public isTriggerHeld = false;
   private shotCooldown = 0;
   private waveCooldown = 0;
   private shutterFlash = 0;
-  private activeDial: 'aperture' | 'shutter' | 'iso' | 'zoom' = 'zoom';
+  private wheelAccum = 0;
+  private lastWheelTime = 0;
+  private lastWheelTarget: 'aperture' | 'shutter' | 'iso' | 'zoom' = 'zoom';
 
   private onShootCallback: ((isBurst: boolean) => void) | null = null;
   private onWaveCallback: (() => void) | null = null;
+  private onWheelAdjustCallback:
+    | ((dial: 'aperture' | 'shutter' | 'iso' | 'zoom', label: string) => void)
+    | null = null;
 
   constructor(
     aspect: number,
@@ -63,6 +70,7 @@ export class CameraController {
   public bindEvents(canvas: HTMLCanvasElement): void {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleWindowBlur);
     canvas.addEventListener('mousemove', this.handleMouseMove);
     canvas.addEventListener('mousedown', this.handleMouseDown);
     window.addEventListener('mouseup', this.handleMouseUp);
@@ -70,9 +78,29 @@ export class CameraController {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  public setCallbacks(onShoot: (isBurst: boolean) => void, onWave: () => void): void {
+  public setCallbacks(
+    onShoot: (isBurst: boolean) => void,
+    onWave: () => void,
+    onWheelAdjust?: (dial: 'aperture' | 'shutter' | 'iso' | 'zoom', label: string) => void
+  ): void {
     this.onShootCallback = onShoot;
     this.onWaveCallback = onWave;
+    this.onWheelAdjustCallback = onWheelAdjust ?? null;
+  }
+
+  public setAimPaused(paused: boolean): void {
+    this.aimPaused = paused;
+  }
+
+  public setPrepMode(prep: boolean): void {
+    this.prepMode = prep;
+    if (prep) {
+      this.isTriggerHeld = false;
+    }
+  }
+
+  public setShutterDenom(denom: ShutterDenominator): void {
+    this.params.shutterDenom = denom;
   }
 
   public resetForStage(baseSceneEV: number): void {
@@ -88,6 +116,8 @@ export class CameraController {
     this.shotCooldown = 0;
     this.waveCooldown = 0;
     this.shutterFlash = 0;
+    this.aimPaused = false;
+    this.wheelAccum = 0;
     this.keys.clear();
 
     // Sync unlocked lens limits & pick a sensible starter exposure
@@ -109,11 +139,10 @@ export class CameraController {
   }
 
   public getActiveDial(): 'aperture' | 'shutter' | 'iso' | 'zoom' {
-    return this.activeDial;
-  }
-
-  public setActiveDial(dial: 'aperture' | 'shutter' | 'iso' | 'zoom'): void {
-    this.activeDial = dial;
+    if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) return 'shutter';
+    if (this.keys.has('AltLeft') || this.keys.has('AltRight')) return 'iso';
+    if (this.keys.has('ControlLeft') || this.keys.has('ControlRight')) return 'aperture';
+    return 'zoom';
   }
 
   public getWaveCooldownRatio(): number {
@@ -221,7 +250,7 @@ export class CameraController {
     this.waveCooldown = Math.max(0, this.waveCooldown - dt);
 
     // Burst fire when trigger is held & burst upgrade Lv.2+ is owned!
-    if (this.isTriggerHeld && this.store.canBurst() && this.shotCooldown <= 0) {
+    if (!this.prepMode && this.isTriggerHeld && this.store.canBurst() && this.shotCooldown <= 0) {
       this.shotCooldown = this.store.getShotCooldownSec();
       this.triggerShutterFlash();
       this.onShootCallback?.(true);
@@ -280,6 +309,7 @@ export class CameraController {
   }
 
   private handleMouseMove = (e: MouseEvent): void => {
+    if (this.aimPaused) return;
     // Map cursor position cleanly to stadium viewing frustum — zero pointer-lock friction!
     const nx = (e.clientX / window.innerWidth) * 2 - 1; // -1..+1
     const ny = (e.clientY / window.innerHeight) * 2 - 1; // -1..+1
@@ -294,6 +324,7 @@ export class CameraController {
       this.params.isViewfinder = true;
       this.sfx.playFocusBeep();
     } else if (e.button === 0) {
+      if (this.prepMode) return;
       this.isTriggerHeld = true;
       if (this.shotCooldown <= 0) {
         this.shotCooldown = this.store.getShotCooldownSec();
@@ -314,16 +345,63 @@ export class CameraController {
 
   private handleWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    const dir = e.deltaY < 0 ? 1 : -1;
-    if (this.activeDial === 'zoom') {
-      this.stepZoom(dir * 18);
-    } else if (this.activeDial === 'shutter') {
-      this.stepShutter(dir);
-    } else if (this.activeDial === 'aperture') {
-      this.stepAperture(-dir);
-    } else if (this.activeDial === 'iso') {
-      this.stepIso(dir);
+    const target: 'aperture' | 'shutter' | 'iso' | 'zoom' = e.shiftKey
+      ? 'shutter'
+      : e.altKey
+        ? 'iso'
+        : e.ctrlKey
+          ? 'aperture'
+          : 'zoom';
+
+    // On macOS, Shift + wheel often emits deltaX instead of deltaY
+    const rawDelta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (rawDelta === 0) return;
+
+    const now = performance.now();
+    if (target === 'zoom') {
+      this.wheelAccum = 0;
+      const step = Math.sign(-rawDelta) * Math.min(20, Math.max(5, Math.abs(rawDelta) * 0.18));
+      const before = Math.round(this.params.focalLength);
+      this.stepZoom(step);
+      const after = Math.round(this.params.focalLength);
+      if (after !== before) {
+        this.onWheelAdjustCallback?.('zoom', `🔍 焦段 ${after}mm`);
+      }
+      this.lastWheelTime = now;
+      this.lastWheelTarget = target;
+      return;
     }
+
+    // Accumulate delta for discrete camera stops so Mac trackpads don't jump multiple stops
+    if (target !== this.lastWheelTarget || now - this.lastWheelTime > 240) {
+      this.wheelAccum = 0;
+    }
+    this.wheelAccum += rawDelta;
+    this.lastWheelTime = now;
+    this.lastWheelTarget = target;
+
+    const THRESHOLD = 42;
+    if (Math.abs(this.wheelAccum) < THRESHOLD) return;
+
+    const dir = this.wheelAccum < 0 ? 1 : -1;
+    this.wheelAccum = 0;
+
+    if (target === 'shutter') {
+      this.stepShutter(dir);
+      this.onWheelAdjustCallback?.('shutter', `⚡ 快門 1/${this.params.shutterDenom}`);
+    } else if (target === 'iso') {
+      this.stepIso(dir);
+      this.onWheelAdjustCallback?.('iso', `🌙 ISO ${this.params.iso}`);
+    } else if (target === 'aperture') {
+      this.stepAperture(-dir);
+      this.onWheelAdjustCallback?.('aperture', `✨ 光圈 f/${this.params.aperture.toFixed(1)}`);
+    }
+  };
+
+  private handleWindowBlur = (): void => {
+    this.keys.clear();
+    this.isRightMouseHeld = false;
+    this.isTriggerHeld = false;
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -333,7 +411,9 @@ export class CameraController {
     switch (e.code) {
       case 'Space':
         e.preventDefault();
-        this.tryWave();
+        if (!this.prepMode) {
+          this.tryWave();
+        }
         break;
       case 'KeyV':
       case 'Tab':
@@ -342,37 +422,27 @@ export class CameraController {
         break;
       case 'KeyQ':
         this.stepShutter(-1);
+        this.onWheelAdjustCallback?.('shutter', `⚡ 快門 1/${this.params.shutterDenom}`);
         break;
       case 'KeyE':
         this.stepShutter(1);
+        this.onWheelAdjustCallback?.('shutter', `⚡ 快門 1/${this.params.shutterDenom}`);
         break;
       case 'KeyZ':
         this.stepAperture(-1); // wider aperture (smaller f-number)
+        this.onWheelAdjustCallback?.('aperture', `✨ 光圈 f/${this.params.aperture.toFixed(1)}`);
         break;
       case 'KeyX':
         this.stepAperture(1); // narrower aperture
+        this.onWheelAdjustCallback?.('aperture', `✨ 光圈 f/${this.params.aperture.toFixed(1)}`);
         break;
       case 'KeyR':
         this.stepIso(1);
+        this.onWheelAdjustCallback?.('iso', `🌙 ISO ${this.params.iso}`);
         break;
       case 'KeyF':
         this.stepIso(-1);
-        break;
-      case 'Digit1':
-        this.activeDial = 'aperture';
-        this.sfx.playDialTick();
-        break;
-      case 'Digit2':
-        this.activeDial = 'shutter';
-        this.sfx.playDialTick();
-        break;
-      case 'Digit3':
-        this.activeDial = 'iso';
-        this.sfx.playDialTick();
-        break;
-      case 'Digit4':
-        this.activeDial = 'zoom';
-        this.sfx.playDialTick();
+        this.onWheelAdjustCallback?.('iso', `🌙 ISO ${this.params.iso}`);
         break;
     }
   };

@@ -4,6 +4,36 @@ const isAtLeastA = (p: PhotoResult) => p.grade === 'SS' || p.grade === 'S' || p.
 const isAtLeastS = (p: PhotoResult) => p.grade === 'SS' || p.grade === 'S';
 const isSS = (p: PhotoResult) => p.grade === 'SS';
 
+export const TUTORIAL_STAGE: StageConfig = {
+  id: 0,
+  name: '🎓 新手炮哥實戰教學',
+  subtitle: '不限時互動練習・慢速熱舞 0.7x・1 人登台',
+  description:
+    '無時間壓力的 6 步驟實戰訓練營！從舉起大砲、滾輪變焦、閃避人頭、滾輪組合鍵調曝光到招手搶拍，1 分鐘上手所有操作！',
+  durationSec: 99999,
+  lighting: 'day',
+  baseSceneEV: 12.0,
+  evDrift: 0,
+  evPulse: 0,
+  danceSpeed: 0.72,
+  bpm: 104,
+  rosterIndices: [4], // #77 晴晴 solo
+  ssAceIndex: 4,
+  crowdIntensity: 0.38,
+  hasTowelGuy: false,
+  hasBeerVendor: false,
+  clearRewardCoins: 100,
+  isTutorial: true,
+  goals: [
+    {
+      id: 'tut_any',
+      label: '自由練習拍出 1 張照片（完成 6 步驟教學即畢業）',
+      target: 1,
+      check: (p) => p.score >= 20,
+    },
+  ],
+};
+
 export const STAGE_CONFIGS: StageConfig[] = [
   {
     id: 1,
@@ -178,5 +208,6 @@ export const STAGE_CONFIGS: StageConfig[] = [
 ];
 
 export function getStageById(id: number): StageConfig {
+  if (id === 0) return TUTORIAL_STAGE;
   return STAGE_CONFIGS.find((s) => s.id === id) ?? STAGE_CONFIGS[0];
 }

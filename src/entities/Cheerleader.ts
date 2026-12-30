@@ -955,14 +955,20 @@ export class Cheerleader {
     this.faceTex.needsUpdate = true;
   }
 
-  public tryAttractAttention(): boolean {
-    if (this.state === 'EYE_CONTACT' || this.waveCooldown > 0) return false;
-    const chance = this.state === 'TRANSITION' ? 1.0 : this.state === 'MOVING' ? 0.72 : 0.58;
+  public tryAttractAttention(guaranteed = false): boolean {
+    if (!guaranteed && (this.state === 'EYE_CONTACT' || this.waveCooldown > 0)) return false;
+    const chance = guaranteed
+      ? 1.0
+      : this.state === 'TRANSITION'
+        ? 1.0
+        : this.state === 'MOVING'
+          ? 0.72
+          : 0.58;
     if (Math.random() <= chance) {
       this.state = 'EYE_CONTACT';
-      this.stateTimer = 2.5;
-      this.isHeartPose = Math.random() < this.preset.heartBias;
-      this.waveCooldown = 3.2;
+      this.stateTimer = guaranteed ? 4.5 : 2.5;
+      this.isHeartPose = guaranteed ? true : Math.random() < this.preset.heartBias;
+      this.waveCooldown = guaranteed ? 1.5 : 3.2;
       this.drawFace(this.isHeartPose ? 'heart' : 'wink');
       return true;
     }

@@ -62,6 +62,24 @@ export class AlbumOverlay {
     };
 
     const stagesHtml = `
+      <div class="tutorial-banner-card">
+        <div class="tutorial-banner-info">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="stage-tag" style="background:rgba(16,185,129,0.22);color:#34d399;">🎓 互動教學</span>
+            ${
+              progress.tutorialCompleted
+                ? '<span class="stage-tag cleared">✅ 已畢業</span>'
+                : '<span class="stage-tag" style="background:rgba(250,204,21,0.2);color:#fde047;">🎁 首次完成贈 +100 🪙</span>'
+            }
+          </div>
+          <h3>新手炮哥實戰訓練營（6 步驟不限時）</h3>
+          <p class="stage-desc">第一次玩或覺得按鍵太多？1 分鐘帶你實作「觀景窗 → 滾輪變焦 → 閃人頭 → Shift+滾輪調曝光 → 招手 → 拍照」！</p>
+        </div>
+        <button class="primary-btn tutorial-start-btn" data-start-stage="0">
+          ${progress.tutorialCompleted ? '🎓 重溫教學模式' : '🎓 開始互動教學'}
+        </button>
+      </div>
+
       <div class="stage-grid">
         ${STAGE_CONFIGS.map((s) => {
           const locked = s.id > progress.unlockedStage;
@@ -195,13 +213,13 @@ export class AlbumOverlay {
           <div class="controls-guide">
             <span><span class="kbd">A/D</span> 左右閃躲人頭</span>
             <span><span class="kbd">W/S</span> 踮腳／蹲低</span>
-            <span><span class="kbd">右鍵 / V</span> 舉起大砲觀景窗</span>
+            <span><span class="kbd">右鍵 / V</span> 觀景窗</span>
             <span><span class="kbd">滾輪</span> 變焦</span>
-            <span><span class="kbd">Q/E</span> 快門</span>
-            <span><span class="kbd">Z/X</span> 光圈</span>
-            <span><span class="kbd">F/R</span> ISO</span>
-            <span><span class="kbd">Space</span> 向啦啦隊招手</span>
-            <span><span class="kbd">左鍵</span> 拍照（升級連拍可長按！）</span>
+            <span><span class="kbd">Shift+滾輪 / Q,E</span> 快門</span>
+            <span><span class="kbd">Alt+滾輪 / F,R</span> ISO</span>
+            <span><span class="kbd">Ctrl+滾輪 / Z,X</span> 光圈</span>
+            <span><span class="kbd">Space</span> 招手</span>
+            <span><span class="kbd">左鍵</span> 拍照／連拍</span>
           </div>
         </div>
       </div>
@@ -242,7 +260,7 @@ export class AlbumOverlay {
     const sorted = [...photos].sort((a, b) => b.score - a.score);
     const shotCoins = photos.reduce((acc, p) => acc + p.coinsEarned, 0);
     const totalScore = sorted.slice(0, 5).reduce((acc, p) => acc + p.score, 0);
-    const nextStageId = stage.id < 5 ? stage.id + 1 : null;
+    const nextStageId = stage.isTutorial ? 1 : stage.id < 5 ? stage.id + 1 : null;
     const progress = this.store.getProgress();
 
     const lightboxHtml = this.inspectedPhoto
@@ -281,7 +299,13 @@ export class AlbumOverlay {
         <div class="panel">
           <div class="hero-header">
             <div>
-              <div class="brand-title">${cleared ? '🏆 任務達成！完美收工！' : '📸 本局結束！再接再厲！'}</div>
+              <div class="brand-title">${
+                stage.isTutorial
+                  ? '🎓 教學練習相簿'
+                  : cleared
+                    ? '🏆 任務達成！完美收工！'
+                    : '📸 本局結束！再接再厲！'
+              }</div>
               <div class="brand-sub">${stage.name}・共拍攝 ${photos.length} 張・Top 5 總分 ${totalScore}</div>
             </div>
             <div class="coin-badge" style="font-size:16px;">🪙 目前持有：${progress.coins}</div>
@@ -309,8 +333,8 @@ export class AlbumOverlay {
               <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
                 <button class="primary-btn" style="flex:1;" id="res-retry">🔁 再拍一次</button>
                 ${
-                  cleared && nextStageId
-                    ? `<button class="primary-btn" style="flex:1;background:linear-gradient(135deg,#10b981,#0284c7);" id="res-next">➡️ 下一關 (Stage ${nextStageId})</button>`
+                  (stage.isTutorial || cleared) && nextStageId
+                    ? `<button class="primary-btn" style="flex:1;background:linear-gradient(135deg,#10b981,#0284c7);" id="res-next">➡️ ${stage.isTutorial ? '進入 Stage 1' : `下一關 (Stage ${nextStageId})`}</button>`
                     : ''
                 }
                 <button class="secondary-btn" id="res-shop">🛒 升級裝備</button>

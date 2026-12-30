@@ -33,8 +33,9 @@ export interface UpgradeDefinition {
 
 export interface PlayerProgress {
   coins: number;
-  unlockedStage: number; // 1..4
+  unlockedStage: number; // 1..5
   clearedStages: number[];
+  tutorialCompleted?: boolean;
   upgrades: UpgradeLevels;
   bestScores: Record<number, number>;
 }
@@ -110,6 +111,7 @@ export interface StageConfig {
   hasTowelGuy: boolean;
   hasBeerVendor: boolean;
   clearRewardCoins: number;
+  isTutorial?: boolean;
   goals: StageGoal[];
 }
 
